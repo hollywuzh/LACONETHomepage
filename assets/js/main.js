@@ -202,6 +202,13 @@
     const byPid = new Map(papers.map((paper) => [paperPid(paper), paper]));
     const current = Data.findCurrentMeeting(meetings);
     const currentReports = reportsForMeeting(current, reports);
+    const isArchived = current.status.includes("归档");
+    const meetingLabel = isArchived ? "最近一次组会" : "本周组会";
+    const attachmentLabel = /\.docx$/i.test(current.materials) ? "Word 纪要" : "会议资料";
+    const nextMessage = isArchived && current.next_topic
+      ? '<p>' + Data.escapeHTML(current.next_topic) + '</p>'
+      : emptyState("暂无预告", "后续组会尚未录入。");
+    setHTML("#metricMeetingLabel", meetingLabel);
     const archivedMeetings = meetings.filter((meeting) => meeting.status.includes("归档"));
     const todoItems = Data.list(current.todo);
     const next = Data.sortByDateAsc(meetings, "date").find((meeting) => Data.dateValue(meeting.date) > Data.dateValue(current.date));
@@ -213,15 +220,15 @@
 
     setHTML("#currentMeetingCard", `
       <div class="card-head">
-        <p class="eyebrow">This Week</p>
-        <h2>本周组会</h2>
+        <p class="eyebrow">${isArchived ? "Latest Meeting" : "This Week"}</p>
+        <h2>${meetingLabel}</h2>
         ${Data.renderStatus(current.status)}
       </div>
       <h3 class="feature-title">${Data.escapeHTML(current.topic)}</h3>
       ${renderMeetingMeta(current, currentReports)}
-      ${current.next_topic ? `<p class="meeting-note">${Data.escapeHTML(current.next_topic)}</p>` : ""}
+      ${!isArchived && current.next_topic ? `<p class="meeting-note">${Data.escapeHTML(current.next_topic)}</p>` : ""}
       <div class="material-row">
-        ${Data.renderMaterialLink("会议入口", current.materials)}
+        ${Data.renderMaterialLink(isArchived ? attachmentLabel : "会议入口", current.materials)}
         ${renderMeetingRecordLink(current)}
       </div>
     `);
@@ -237,7 +244,7 @@
     setHTML("#currentPapersCard", `
       <div class="card-head">
         <p class="eyebrow">Reading</p>
-        <h2>本周文献解读</h2>
+        <h2>${isArchived ? "本次文献解读" : "本周文献解读"}</h2>
       </div>
       <div class="paper-list">${currentReports.map((report) => renderReportCard(report, byPid.get(reportPid(report)))).join("") || emptyState("论文题目与材料待补充", "请查看本周组会安排；文献题目确定后将补充资料入口。")}</div>
     `);
@@ -245,11 +252,11 @@
     setHTML("#nextMeetingCard", `
       <div class="card-head">
         <p class="eyebrow">Next</p>
-        <h2>下周预告</h2>
+        <h2>下次组会</h2>
       </div>
       ${next ? `<h3 class="feature-title">${Data.escapeHTML(next.topic)}</h3>
       <p class="muted">${Data.formatFullDate(next.date)} ${Data.escapeHTML(next.time)}</p>
-      <p>${Data.escapeHTML(next.next_topic || "待确认")}</p>` : emptyState("暂无预告", "后续组会尚未录入。")}
+      <p>${Data.escapeHTML(next.next_topic || "待确认")}</p>` : nextMessage}
     `);
 
     setHTML("#recentMeetingsCard", `
@@ -276,7 +283,7 @@
         <h2>最新入库论文</h2>
       </div>
       <div class="compact-list">
-        ${[...papers].sort((a, b) => Number(b.year || 0) - Number(a.year || 0)).slice(0, 4).map((paper) => `
+        ${papers.slice(-4).reverse().map((paper) => `
           <a href="${paperURL(paperPid(paper))}">
             <strong>${Data.escapeHTML(paper.title)}</strong>
             <span>${Data.escapeHTML(paper.direction)} · ${Data.escapeHTML(paper.year)} · ${reportCountText(reportsForPaper(paper, reports))}</span>
@@ -293,7 +300,7 @@
       </a>`;
     }).join(""));
 
-    const questions = reports.flatMap((report) => {
+    const questions = Data.sortByDateDesc(reports, "report_date").flatMap((report) => {
       const paper = byPid.get(reportPid(report)) || {};
       return Data.list(report.discussion).map((question) => ({ question, report, paper }));
     }).slice(0, 6);
